@@ -865,9 +865,9 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ================= photographs ================= */
 const shot=f=>{const im=PIMG[f.f];
-  return `<div class="pic" style="aspect-ratio:${im.w}/${im.h}"><img src="${im.d}" width="${im.w}" height="${im.h}" alt="${f.p.map(p=>p.r).join('; ').replace(/"/g,'&quot;')}"><svg aria-hidden="true"></svg>${f.p.map(p=>`<div class="nametag ${p.s}" data-a="${p.x},${p.y},${p.e}" style="${p.s==='l'?'left:'+p.tx:'right:'+(100-p.tx)}%;top:${p.ty}%"><b><span>${p.n}</span></b><span>${p.t}</span></div>`).join('')}</div>`};
-/* curved arrows: start at the measured edge of the words, end at the marked point of the photo */
-function arrows(pic){const q=pic.getBoundingClientRect();if(!q.width)return;
+  return `<div class="pic"${f.p.length>1||f.arrow?' data-arrows="1"':''} style="aspect-ratio:${im.w}/${im.h}"><img src="${im.d}" width="${im.w}" height="${im.h}" alt="${f.p.map(p=>p.r).join('; ').replace(/"/g,'&quot;')}"><svg aria-hidden="true"></svg>${f.p.map(p=>`<div class="nametag ${p.s}" data-a="${p.x},${p.y},${p.e}" style="${p.s==='l'?'left:'+p.tx:'right:'+(100-p.tx)}%;top:${p.ty}%"><b><span>${p.n}</span></b><span>${p.t}</span></div>`).join('')}</div>`};
+/* arrows only when several people or objects need telling apart (or arrow:1 is set on the photo). Curved arrows: start at the measured edge of the words, end at the marked point of the photo */
+function arrows(pic){const q=pic.getBoundingClientRect();if(!q.width||!pic.dataset.arrows)return;
   pic.querySelector('svg').innerHTML=[...pic.querySelectorAll('.nametag')].map(t=>{
     const [px,py,e]=t.dataset.a.split(','),[a,b]=[...t.querySelectorAll('span')].map(n=>n.getBoundingClientRect()),w=a.width>b.width?a:b,x=px*q.width/100,y=py*q.height/100,side=e==='l'||e==='r';
     const x0=(e==='l'?w.left-4:e==='r'?w.right+4:b.left+b.width*e)-q.left,y0=(side?w.top+w.height/2:b.bottom+1)-q.top;
@@ -876,7 +876,7 @@ function arrows(pic){const q=pic.getBoundingClientRect();if(!q.width)return;
     return `<g class="arr"><path d="M${x0} ${y0}Q${cx} ${cy} ${x} ${y}"/><path d="M${h(.45)}L${x} ${y}L${h(-.45)}"/></g>`}).join('')}
 const picRO=new ResizeObserver(l=>l.forEach(x=>arrows(x.target))),picAll=()=>document.querySelectorAll('.pic').forEach(x=>{if(!x.dataset.ro){x.dataset.ro=1;picRO.observe(x)}});
 new MutationObserver(picAll).observe(document.body,{childList:true,subtree:true});picAll();document.fonts.ready.then(()=>document.querySelectorAll('.pic').forEach(arrows));
-const credit=f=>`Photo: <a href="${f.u}" target="_blank" rel="noopener">${f.by}</a>, ${f.lu?`<a href="${f.lu}" target="_blank" rel="noopener">${f.lic}</a>`:f.lic}. ${f.nc?'A':'Cropped; a'}rrows and names added.`;
+const credit=f=>`Photo: <a href="${f.u}" target="_blank" rel="noopener">${f.by}</a>, ${f.lu?`<a href="${f.lu}" target="_blank" rel="noopener">${f.lic}</a>`:f.lic}. ${(t=>f.nc?t[0].toUpperCase()+t.slice(1):'Cropped; '+t)(f.p.length>1||f.arrow?'arrows and names added.':'name added.')}`;
 function fig(k,bare){const l=PH[k];if(!l)return'';
   if(bare)return shot(l[0])+`<div class="when">${l[0].sh} · Photo: ${l[0].by}</div>`;
   return l.map(f=>`<figure class="fig">${shot(f)}<figcaption>${f.cap} <span class="cr">${credit(f)}</span></figcaption><ul class="who">${f.p.map(p=>`<li><b>${p.r}</b>${p.b}</li>`).join('')}</ul></figure>`).join('')}

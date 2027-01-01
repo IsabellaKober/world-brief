@@ -122,7 +122,7 @@ figcaption{font-size:13px;color:var(--mut);margin-top:10px;max-width:80ch}
 #globe{width:100%;height:100%;display:block;cursor:grab}
 #globe.drag{cursor:grabbing}
 #labels{position:absolute;inset:0;pointer-events:none}
-.lbl{position:absolute;left:0;top:0;pointer-events:auto;padding:7px 10px;border:1px solid #2b3242;border-radius:8px;background:rgba(14,18,26,.92);color:#e9ecf2;font-size:13px;line-height:1.3;text-align:left;box-shadow:0 10px 24px -10px rgba(0,0,0,.8)}
+.lbl{touch-action:pan-y;user-select:none;-webkit-user-select:none;position:absolute;left:0;top:0;pointer-events:auto;padding:7px 10px;border:1px solid #2b3242;border-radius:8px;background:rgba(14,18,26,.92);color:#e9ecf2;font-size:13px;line-height:1.3;text-align:left;box-shadow:0 10px 24px -10px rgba(0,0,0,.8)}
 .lbl b{display:block;font-size:11.5px;font-weight:600;color:#95a6ff}
 .lbl:hover{border-color:#95a6ff}
 .gctl{position:absolute;right:0;bottom:8px;display:flex;flex-direction:column;gap:6px}
@@ -392,7 +392,7 @@ p,blockquote,.deck,#mb li,figcaption{max-width:none}
     <div class="ghead">
       <div>
         <h2>Around the world</h2>
-        <p class="deck">Drag to spin the globe. Zoom in to see headlines for each country, or tap a country.</p>
+        <p class="deck">Drag to spin the globe and pinch to zoom. Get closer to see headlines for each country, or tap a country.</p>
       </div>
       <div class="search">
         <input id="q" list="cl" placeholder="Search a country, e.g. Latvia" autocomplete="off" aria-label="Search a country">
@@ -980,40 +980,63 @@ function draw(){
 const pool=[];
 function labels(ctr){
   const zoomed=k>=1.7,items=zoomed?Object.entries(C).map(([id,d])=>({id,c:1,ll:d.ll,t:d.n,h:plain(d.i[0].e||d.i[0].h)})):REG.map(r=>({id:r.id,ll:r.ll,t:r.n,h:r.h}));
-  const placed=[];let n=0;const bw=zoomed?160:190,bh=zoomed?52:56;
+  const placed=[];let n=0;const bw=zoomed?160:190,bh=zoomed?82:66;
   for(const it of items){
     if(d3.geoDistance(it.ll,ctr)>1.1)continue;const [x,y]=proj(it.ll);
-    const box=[x-bw/2,y-bh-10,x+bw/2,y-6];
-    if(box[0]<2||box[2]>W-50||box[1]<2||y>H-30)continue;
+    if(x<4||x>W-4||y<4||y>H-34)continue;
+    /* slide sideways or drop below the dot when there is no room above it */
+    const bx=Math.max(2,Math.min(W-52-bw,x-bw/2)),up=y-bh-10>=2,box=up?[bx,y-bh-10,bx+bw,y-6]:[bx,y+6,bx+bw,y+bh+10];
+    if(box[3]>H-28)continue;
     if(placed.some(b=>!(box[2]<b[0]-6||box[0]>b[2]+6||box[3]<b[1]-6||box[1]>b[3]+6)))continue;
     placed.push(box);let el=pool[n];if(!el){el=document.createElement('button');el.className='lbl';el.innerHTML='<b></b><span></span>';LB.append(el);pool.push(el)}
     const key=(it.c?'c:':'r:')+it.id;if(el.dataset.key!==key){el.dataset.key=key;el.firstChild.textContent=it.t;el.lastChild.textContent=it.h}
-    el.hidden=false;el.style.width=bw+'px';el.style.transform=`translate(${x-bw/2}px,${y-10}px) translateY(-100%)`;n++;
+    el.hidden=false;el.style.width=bw+'px';el.style.transform=`translate(${bx}px,${up?y-10:y+10}px) translateY(${up?-100:0}%)`;n++;
   }
   for(let i=n;i<pool.length;i++)pool[i].hidden=true;
 }
-LB.addEventListener('click',e=>{const b=e.target.closest('.lbl');if(!b)return;const [t,id]=b.dataset.key.split(':');t==='c'?goCountry(id):goRegion(id)});
-function fly(ll,k2,done){
+LB.addEventListener('click',e=>{const b=e.target.closest('.lbl');if(!b||moved>=5)return;const [t,id]=b.dataset.key.split(':');t==='c'?goCountry(id):goRegion(id)});
+let flight=0;
+function fly(ll,k2,done){const id=++flight;
   const r0=rot.slice(),k0=k,dl=((-ll[0]-r0[0])%360+540)%360-180,r1=[r0[0]+dl,Math.max(-70,Math.min(70,-ll[1]))];auto=false;
   const t0=performance.now(),dur=reduce?1:950;
-  const step=t=>{const p=Math.min(1,(t-t0)/dur),e=d3.easeCubicInOut(p);rot=[r0[0]+(r1[0]-r0[0])*e,r0[1]+(r1[1]-r0[1])*e,0];k=k0+(k2-k0)*e;draw();if(p<1)requestAnimationFrame(step);else if(done)done()};
+  const step=t=>{if(id!==flight)return;const p=Math.max(0,Math.min(1,(t-t0)/dur)),e=d3.easeCubicInOut(p);rot=[r0[0]+(r1[0]-r0[0])*e,r0[1]+(r1[1]-r0[1])*e,0];k=k0+(k2-k0)*e;draw();if(p<1)requestAnimationFrame(step);else if(done)done()};
   requestAnimationFrame(step);
 }
 function goWorld(){selC=null;chipOn('world');pWorld();fly([15,25],1,()=>{auto=!reduce})}
 function goRegion(id){const r=REG.find(x=>x.id===id);if(!r)return;selC=null;chipOn(id);pRegion(r);fly(r.ll,r.k)}
 function goCountry(id,f){const d=C[id];f=f||feats.find(x=>x.id===id);const ll=d?d.ll:f?d3.geoCentroid(f):[0,0];const name=d?d.n:f?f.properties.name:id;selC=id;
   chipOn(d?d.r:regionOf(ll[0],ll[1]));pCountry(id,name,ll);fly(ll,Math.max(k,2.8))}
-let drag=null;
-cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,m:0};cv.setPointerCapture(e.pointerId);cv.classList.add('drag');auto=false});
-cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.m+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY;
-  rot[0]+=dx*.3/k;rot[1]=Math.max(-75,Math.min(75,rot[1]-dy*.3/k));draw()});
-cv.addEventListener('pointerup',e=>{if(!drag)return;const click=drag.m<5;drag=null;cv.classList.remove('drag');
-  if(click&&feats.length){const r=cv.getBoundingClientRect(),ll=proj.invert([e.clientX-r.left,e.clientY-r.top]);if(ll&&d3.geoDistance(ll,[-rot[0],-rot[1]])<1.57){const f=feats.find(f=>d3.geoContains(f,ll));if(f)goCountry(f.id,f)}}});
-cv.addEventListener('pointercancel',()=>{drag=null;cv.classList.remove('drag')});
-$('#zin').onclick=()=>fly([-rot[0],-rot[1]],Math.min(7,k*1.6));
-$('#zout').onclick=()=>fly([-rot[0],-rot[1]],Math.max(.8,k/1.6));
+/* one finger spins, two fingers pinch. Listening on the wrapper, so it also works when a finger lands on a headline box */
+let drag=null,pinch=null,moved=0,queued=false;
+const GW=cv.closest('.gwrap'),pts=new Map(),KMIN=.8,KMAX=7,clampK=v=>Math.max(KMIN,Math.min(KMAX,v)),clampT=v=>Math.max(-75,Math.min(75,v));
+const redraw=()=>{if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;draw()})}};
+const aim=()=>proj.translate([cv.clientWidth/2,cv.clientHeight/2]).scale(Math.min(cv.clientWidth,cv.clientHeight)/2.25*k).rotate(rot);
+/* the place on the globe under a screen point; null off the globe or too close to its rim to be steady */
+function under(x,y){aim();const q=cv.getBoundingClientRect(),a=[x-q.left,y-q.top];return Math.hypot(a[0]-cv.clientWidth/2,a[1]-cv.clientHeight/2)>proj.scale()*.85?null:proj.invert(a)}
+/* turn the globe until place ll sits under the screen point */
+function hold(ll,x,y){for(let n=0;n<3;n++){const c=under(x,y);if(!c)return;rot[0]+=((c[0]-ll[0])%360+540)%360-180;rot[1]=clampT(rot[1]+c[1]-ll[1])}}
+const two=()=>{const [a,b]=[...pts.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(20,Math.hypot(a.x-b.x,a.y-b.y))}};
+const grab=()=>{const a=[...pts.values()][0];drag=pts.size===1?{x:a.x,y:a.y}:null;pinch=null;
+  if(pts.size===2){const t=two();pinch={d:t.d,k,ll:under(t.x,t.y)};moved=99}cv.classList.toggle('drag',pts.size>0)};
+GW.addEventListener('pointerdown',e=>{if(e.target.closest('.gctl')||e.button>0||pts.size>1)return;if(!pts.size)moved=0;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});auto=false;flight++;grab()});
+GW.addEventListener('pointermove',e=>{const a=pts.get(e.pointerId);if(!a)return;const dx=e.clientX-a.x,dy=e.clientY-a.y;a.x=e.clientX;a.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
+  if(moved>=5&&!GW.hasPointerCapture(e.pointerId))GW.setPointerCapture(e.pointerId);
+  if(pinch){const t=two();k=clampK(pinch.k*t.d/pinch.d);if(pinch.ll)hold(pinch.ll,t.x,t.y)}
+  else{rot[0]+=dx*.3/k;rot[1]=clampT(rot[1]-dy*.3/k)}
+  redraw()});
+const lift=e=>{if(!pts.delete(e.pointerId))return false;grab();return true};
+GW.addEventListener('pointerup',e=>{const tap=moved<5&&e.target===cv;if(!lift(e)||!tap||pts.size||!feats.length)return;
+  const r=cv.getBoundingClientRect();aim();const ll=proj.invert([e.clientX-r.left,e.clientY-r.top]);if(ll&&d3.geoDistance(ll,[-rot[0],-rot[1]])<1.57){const f=feats.find(f=>d3.geoContains(f,ll));if(f)goCountry(f.id,f)}});
+GW.addEventListener('pointercancel',lift);
+/* keep the phone from scrolling or zooming the whole page during a pinch */
+for(const t of ['touchstart','touchmove'])GW.addEventListener(t,e=>{if(e.touches.length>1&&e.cancelable)e.preventDefault()},{passive:false});
+for(const t of ['gesturestart','gesturechange'])GW.addEventListener(t,e=>e.preventDefault(),{passive:false});
+/* trackpad pinch, or Ctrl and the mouse wheel */
+GW.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();auto=false;flight++;const ll=under(e.clientX,e.clientY);k=clampK(k*Math.exp(-e.deltaY*.01));if(ll)hold(ll,e.clientX,e.clientY);redraw()},{passive:false});
+$('#zin').onclick=()=>fly([-rot[0],-rot[1]],clampK(k*1.6));
+$('#zout').onclick=()=>fly([-rot[0],-rot[1]],clampK(k/1.6));
 $('#zre').onclick=goWorld;
-const tick=()=>{if(auto&&vis&&!drag){rot[0]+=.07;draw()}requestAnimationFrame(tick)};
+const tick=()=>{if(auto&&vis&&!pts.size){rot[0]+=.07;draw()}requestAnimationFrame(tick)};
 const gio=new IntersectionObserver(es=>{vis=es[0].isIntersecting});gio.observe(cv);
 pWorld();
 const q=$('#q');
